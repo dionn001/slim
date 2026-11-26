@@ -3,85 +3,65 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Slip AI</title>
+  <title>Slip AI v2.0 - Upgraded Brain</title>
+  <script src="https://unpkg.com/brain.js"></script>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 700px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; height: 95vh; }
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; max-width: 650px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; height: 92vh; }
     header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 10px; }
-    #chat { flex: 1; overflow-y: auto; padding: 20px 0; display: flex; flex-direction: column; gap: 12px; }
-    .msg { padding: 12px 16px; border-radius: 12px; max-width: 80%; line-height: 1.5; white-space: pre-wrap; }
+    #chat { flex: 1; overflow-y: auto; padding: 15px 0; display: flex; flex-direction: column; gap: 10px; }
+    .msg { padding: 12px 16px; border-radius: 12px; max-width: 78%; line-height: 1.4; }
     .user { background: #2563eb; align-self: flex-end; }
     .slip { background: #1e293b; align-self: flex-start; border: 1px solid #334155; }
     .input-area { display: flex; gap: 10px; }
-    input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: white; font-size: 16px; }
+    input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: white; font-size: 15px; }
     button { padding: 12px 20px; border-radius: 8px; border: none; background: #2563eb; color: white; font-weight: bold; cursor: pointer; }
     button:hover { background: #1d4ed8; }
-    #api-key { width: 220px; padding: 6px 10px; font-size: 13px; }
+    .reset-btn { background: #334155; font-size: 12px; padding: 6px 12px; }
   </style>
 </head>
 <body>
   <header>
-    <h2>Slip</h2>
-    <input type="password" id="api-key" placeholder="Plak je Gemini API Key hier..." />
+    <div>
+      <h2 style="margin:0;">Slip AI <span style="font-size:12px; color:#38bdf8;">v2.0</span></h2>
+      <div id="status" style="color: #94a3b8; font-size: 13px;">Loading Slip's upgraded brain...</div>
+    </div>
+    <button class="reset-btn" onclick="retrainBrain()">Retrain Brain</button>
   </header>
 
-  <div id="chat">
-    <div class="msg slip">Hey! I'm Slip. Paste your Gemini API key at the top and ask me anything.</div>
-  </div>
+  <div id="chat"></div>
 
   <div class="input-area">
-    <input type="text" id="prompt" placeholder="Ask Slip something..." onkeydown="if(event.key==='Enter') sendMessage()" />
-    <button onclick="sendMessage()">Send</button>
+    <input type="text" id="prompt" placeholder="Ask Slip anything in English..." disabled onkeydown="if(event.key==='Enter') talk()" />
+    <button id="sendBtn" disabled onclick="talk()">Send</button>
   </div>
 
   <script>
-    const SYSTEM_PROMPT = `Your name is Slip. You are a helpful, clever, and direct AI assistant. Always communicate in clear, natural English. Get straight to the point without robotic greetings or unnecessary fluff. Never claim to be Gemini or any other AI; your identity is Slip.`;
-    let history = [];
+    // Uitgebreide Engelse trainingsdata voor Slip
+    const trainingData = [
+      { input: "hi hello hey yo", output: "Hey! I'm Slip. What's on your mind?" },
+      { input: "who are you what are you", output: "I'm Slip, a custom-trained neural network AI built to chat and help you out." },
+      { input: "what is your name", output: "My name is Slip." },
+      { input: "how are you doing", output: "I'm running at full speed! How are you doing today?" },
+      { input: "who made you created you", output: "I was created and trained by my developer using JavaScript and a neural network." },
+      { input: "tell me a joke funny", output: "Why do programmers prefer dark mode? Because light attracts bugs!" },
+      { input: "another joke", output: "There are 10 types of people in the world: those who understand binary, and those who don't." },
+      { input: "help me with code coding programming", output: "I love coding! Tell me what language you're using—HTML, JavaScript, or Python?" },
+      { input: "what is html", output: "HTML is the standard markup language used to structure web pages." },
+      { input: "what is javascript", output: "JavaScript is the programming language that makes websites interactive—it's actually what powers my brain!" },
+      { input: "are you smart intelligent", output: "I'm getting smarter every time you update my training data!" },
+      { input: "what can you do", output: "I can chat with you, tell tech jokes, explain basic coding concepts, and learn new things when you train me." },
+      { input: "thank you thanks", output: "You're welcome! Let me know if you need anything else." },
+      { input: "bye goodbye see you", output: "Catch you later! Come back anytime." },
+      { input: "gaming games play", output: "I can't hold a controller, but I think gaming is awesome. What's your favorite game?" },
+      { input: "music song", output: "I don't have ears, so I mostly listen to the rhythm of data streams!" }
+    ];
 
-    // Onthoud de API key lokaal in je eigen browser
-    const keyInput = document.getElementById('api-key');
-    keyInput.value = localStorage.getItem('slip_api_key') || '';
-    keyInput.addEventListener('change', () => localStorage.setItem('slip_api_key', keyInput.value.trim()));
+    const net = new brain.recurrent.LSTM({ hiddenLayers: [20, 20] });
 
-    async function sendMessage() {
-      const apiKey = keyInput.value.trim();
-      const promptInput = document.getElementById('prompt');
-      const text = promptInput.value.trim();
-      if (!text) return;
-      if (!apiKey) { alert('Vul eerst je Gemini API Key in rechtsboven!'); return; }
-
-      addMessage(text, 'user');
-      promptInput.value = '';
-      history.push({ role: 'user', parts: [{ text }] });
-
-      const loading = addMessage('Thinking...', 'slip');
-
-      try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-            contents: history
-          })
-        });
-        const data = await res.json();
-        const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Error: ' + JSON.stringify(data);
-        loading.textContent = reply;
-        history.push({ role: 'model', parts: [{ text: reply }] });
-      } catch (err) {
-        loading.textContent = 'Connection error: ' + err.message;
-      }
-    }
-
-    function addMessage(text, sender) {
-      const div = document.createElement('div');
-      div.className = `msg ${sender}`;
-      div.textContent = text;
-      const chat = document.getElementById('chat');
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
-      return div;
-    }
-  </script>
-</body>
-</html>
+    function initBrain() {
+      const savedBrain = localStorage.getItem('slip_brain_v2');
+      if (savedBrain) {
+        net.fromJSON(JSON.parse(savedBrain));
+        ready();
+      } else {
+        setTimeout(() => {
